@@ -535,7 +535,7 @@ impl CYandex {
     pub fn device_code_for(&self, name: &str) -> Result<SDeviceCode> {
         ensure!(
             self.c_Config.is_device_login_configured(),
-            "Подключите конфигурацию Android для входа по коду"
+            "Для входа по коду нужны настройки OAuth Яндекс Музыки"
         );
         let reply = self.oauth(
             "/device/code",

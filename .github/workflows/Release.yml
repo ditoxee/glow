@@ -57,6 +57,27 @@ jobs:
           Python=python3
           if [[ "$RUNNER_OS" == Windows ]]; then Python=python; fi
           "$Python" Scripts/PackageRelease.py "$TARGET" "target/$TARGET/release/$BINARY" ../../Release --tag "$RELEASE_TAG"
+      - name: Verify Windows installer keeps private settings
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $InstalledConfig = Join-Path $env:APPDATA 'Glow\Yandex.properties'
+          if (Test-Path $InstalledConfig) { throw 'Unexpected pre-existing Glow settings on runner' }
+          $Fixture = Join-Path $env:RUNNER_TEMP 'Glow installer fixture'
+          $Destination = Join-Path $env:RUNNER_TEMP 'Glow installer smoke'
+          New-Item -ItemType Directory $Fixture | Out-Null
+          $Installer = Join-Path $Fixture 'Glow-Windows-x64.exe'
+          Copy-Item ../../Release/Glow-Windows-x64.exe $Installer
+          $Sidecar = Join-Path $Fixture 'Glow-Yandex.properties'
+          $Contents = "yclient.yandexClientId=smoke-id`nyclient.yandexClientSecret=smoke-secret"
+          Set-Content -LiteralPath $Sidecar -Value $Contents -NoNewline
+          $InstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR="{0}"' -f $Destination))
+          foreach ($Scenario in @('copy', 'preserve')) {
+            $Process = Start-Process -FilePath $Installer -ArgumentList $InstallArgs -Wait -PassThru
+            if ($Process.ExitCode -ne 0) { throw "Installer failed during $Scenario" }
+            if ((Get-Content -LiteralPath $InstalledConfig -Raw) -cne $Contents) { throw "Settings check failed during $Scenario" }
+            Set-Content -LiteralPath $Sidecar -Value 'replacement-must-not-be-installed'
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.asset }}

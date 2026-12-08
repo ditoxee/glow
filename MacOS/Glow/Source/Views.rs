@@ -915,10 +915,10 @@ fn account(state: &CGlow) -> El {
             .gap(8.0)
             .child(
                 pill("device-login", "Войти по коду", EIcon::Account)
-                    .on_press(CGlow::start_device_login),
+                    .on_press_tx(CGlow::start_device_login),
             )
             .child(
-                pill("import-yandex", "Подключить настройки Android", EIcon::File)
+                pill("import-yandex", "Подключить настройки Яндекса", EIcon::File)
                     .on_press_tx(CGlow::choose_auth_config),
             ),
     )

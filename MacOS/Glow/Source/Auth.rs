@@ -12,10 +12,23 @@ use std::{
 const MAXIMUM_CONFIG_BYTES: u64 = 64 * 1024;
 
 impl CGlow {
-    pub fn start_device_login(&mut self) {
+    pub fn start_device_login(&mut self, tx: &mut Tx) {
         if self.c_IsSigningIn {
             return;
         }
+        if !self
+            .c_Backend
+            .c_Yandex
+            .c_Config
+            .is_device_login_configured()
+        {
+            self.select_auth_config(tx, Self::request_device_code);
+            return;
+        }
+        self.request_device_code();
+    }
+
+    fn request_device_code(&mut self) {
         self.begin_login();
         self.c_Backend.device_code(self.c_AuthRequest);
     }
@@ -135,14 +148,20 @@ impl CGlow {
     }
 
     pub fn choose_auth_config(&mut self, tx: &mut Tx) {
+        self.select_auth_config(tx, |state| {
+            state.status("Настройки Яндекс Музыки подключены")
+        });
+    }
+
+    fn select_auth_config(&mut self, tx: &mut Tx, on_configured: fn(&mut Self)) {
         let options = FileDialogOptions {
-            title: "Подключить настройки Яндекс Музыки".into(),
+            title: "Выберите файл настроек Яндекс Музыки".into(),
             ..Default::default()
         }
-        .filter("Настройки Android", &["properties"]);
-        tx.open_file(options, |state: &mut Self, result, _| match result {
+        .filter("Настройки Яндекс Музыки", &["properties"]);
+        tx.open_file(options, move |state: &mut Self, result, _| match result {
             Ok(Some(path)) => match state.import_auth_config(&path) {
-                Ok(()) => state.status("Настройки Яндекс Музыки подключены"),
+                Ok(()) => on_configured(state),
                 Err(error) => state.c_LoginError = Some(error.to_string()),
             },
             Err(error) => state.c_LoginError = Some(error.to_string()),
@@ -188,4 +207,33 @@ fn save_private_config(path: &Path, bytes: &[u8]) -> Result<()> {
     file.persist(path)
         .context("Не удалось сохранить настройки Glow")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imported_settings_are_available_on_next_launch() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let source = directory.path().join("Glow-Yandex.properties");
+        fs::write(
+            &source,
+            "yclient.yandexClientId=test-client\nyclient.yandexClientSecret=test-secret\n",
+        )?;
+        let mut glow = CGlow::default();
+        glow.c_UserFile = Some(directory.path().join("Collections.json"));
+
+        glow.import_auth_config(&source)?;
+
+        assert!(
+            glow.c_Backend
+                .c_Yandex
+                .c_Config
+                .is_device_login_configured()
+        );
+        let saved = directory.path().join("Yandex.properties");
+        assert!(SYandexConfig::from_files([saved]).is_device_login_configured());
+        Ok(())
+    }
 }
