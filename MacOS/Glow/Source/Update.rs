@@ -22,8 +22,12 @@ pub(crate) use mac_update::SDownloadedUpdate;
 #[cfg(not(target_os = "macos"))]
 pub(crate) type SDownloadedUpdate = std::path::PathBuf;
 
-const RELEASE_API: &str = "https://api.github.com/repos/ditoxee/flow/releases/latest";
-const RELEASE_DOWNLOAD: &str = "/ditoxee/flow/releases/download/";
+const RELEASE_API: &str = "https://api.github.com/repos/ditoxee/glow/releases/latest";
+// Старые ссылки остаются действительными после переименования репозитория.
+const RELEASE_DOWNLOAD_PATHS: [&str; 2] = [
+    "/ditoxee/glow/releases/download/",
+    "/ditoxee/flow/releases/download/",
+];
 const CHECK_INTERVAL: f64 = 6.0 * 60.0 * 60.0;
 const MAXIMUM_ASSET_BYTES: u64 = 512 * 1024 * 1024;
 const COPY_BUFFER_BYTES: usize = 64 * 1024;
@@ -189,7 +193,9 @@ fn parse_release(release: SGitHubRelease, installed: &str, name: &str) -> Result
     ensure!(
         address.host_str() == Some("github.com")
             && address.port().is_none()
-            && address.path() == format!("{RELEASE_DOWNLOAD}{tag}/{name}")
+            && RELEASE_DOWNLOAD_PATHS
+                .iter()
+                .any(|prefix| address.path() == format!("{prefix}{tag}/{name}"))
             && address.query().is_none()
             && address.fragment().is_none(),
         "Установщик опубликован по неожиданному адресу"
@@ -382,12 +388,28 @@ mod tests {
             assets: vec![SGitHubAsset {
                 name: "Glow-Windows-x64.exe".into(),
                 browser_download_url:
-                    "https://github.com/ditoxee/flow/releases/download/v0.10.0/Glow-Windows-x64.exe"
+                    "https://github.com/ditoxee/glow/releases/download/v0.10.0/Glow-Windows-x64.exe"
                         .into(),
                 size: 3,
                 digest: Some(format!("sha256:{:x}", Sha256::digest(b"abc"))),
             }],
         }
+    }
+
+    #[test]
+    fn принимает_старый_адрес_и_отклоняет_чужой_репозиторий() {
+        let name = "Glow-Windows-x64.exe";
+        let mut legacy = fixture();
+        legacy.assets[0].browser_download_url = legacy.assets[0]
+            .browser_download_url
+            .replace("/ditoxee/glow/", "/ditoxee/flow/");
+        assert!(parse_release(legacy, "0.9.0", name).unwrap().is_some());
+
+        let mut foreign = fixture();
+        foreign.assets[0].browser_download_url = foreign.assets[0]
+            .browser_download_url
+            .replace("/ditoxee/glow/", "/foreign/glow/");
+        assert!(parse_release(foreign, "0.9.0", name).is_err());
     }
 
     #[test]
