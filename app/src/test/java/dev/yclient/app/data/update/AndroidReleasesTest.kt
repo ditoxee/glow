@@ -6,6 +6,13 @@ import org.junit.Test
 
 class AndroidReleasesTest {
     @Test
+    fun принимает_новый_адрес_репозитория() {
+        val address = "https://github.com/ditoxee/glow/releases/download/android-v0.2.7/Glow-Android.apk"
+        val body = "[${release("android-v0.2.7", address)}]"
+        assertEquals(address, AndroidReleases.findUpdate(body, "0.2.6")?.url)
+    }
+
+    @Test
     fun сравнивает_числа_и_пропускает_настольные_релизы() {
         val body = "[${release("v9.0.0")},${release("android-v0.10.0")},${release("android-v0.2.3")}]"
         assertEquals("0.10.0", AndroidReleases.findUpdate(body, "0.2.2")?.version)

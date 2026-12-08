@@ -66,3 +66,12 @@ test("ограничивает частоту запросов до обраще
     const reply = await worker.fetch(request("/v1/device/code", { device_name: "Glow (Windows)" }), { ...Env, CodeLimit: blocked });
     assert.deepEqual(await reply.json(), { error: "rate_limit" });
 });
+
+test("принимает публичный Android-клиент", async (context) => {
+    context.mock.method(globalThis, "fetch", async (_, options) => {
+        assert.equal(new URLSearchParams(options.body).get("device_name"), "Glow (Android)");
+        return Response.json({ device_code: "device_fixture", user_code: "Code1234" });
+    });
+    const reply = await worker.fetch(request("/v1/device/code", { device_name: "Glow (Android)" }), Env);
+    assert.equal(reply.status, 200);
+});

@@ -7,7 +7,7 @@ const DownloadOrigin = "https://storage.mds.yandex.net";
 // Тайм-аут сервиса короче тайм-аута настольного клиента.
 const UpstreamTimeoutMs = 9000;
 const MaximumFormBytes = 8192;
-const DeviceNames = new Set(["Glow (Windows)", "Glow (Mac)"]);
+const DeviceNames = new Set(["Glow (Windows)", "Glow (Mac)", "Glow (Android)"]);
 const PendingErrors = new Set(["authorization_pending", "slow_down", "access_denied"]);
 
 function json(reply, status = 200) {

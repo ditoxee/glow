@@ -21,6 +21,7 @@ import dev.yclient.app.data.liberty.LibertyHostPolicy
 import dev.yclient.app.data.settings.AppSettings
 import dev.yclient.app.data.settings.SettingsStore
 import dev.yclient.app.data.update.AndroidReleases
+import dev.yclient.app.data.yandex.CYandexBroker
 import dev.yclient.app.data.yandex.DeviceAuth
 import dev.yclient.app.data.yandex.DeviceAuthConfig
 import dev.yclient.app.data.yandex.CYandexChart
@@ -75,6 +76,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** Ручной граф зависимостей приложения: один экземпляр на процесс. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -148,8 +150,10 @@ class AppGraph(context: Context) {
             }
         }
 
-    /** Вход по коду использует конфигурацию сборки или сохранённые параметры. */
-    val deviceAuth get() = DeviceAuth(httpClient, yandexConfiguration.current.device)
+    private val yandexBroker = CYandexBroker(httpClient, BuildConfig.YANDEX_OAUTH_URL.toHttpUrl())
+
+    /** Вход использует личные параметры Яндекса или публичный сервер Glow. */
+    val deviceAuth get() = DeviceAuth(httpClient, yandexConfiguration.current.device, broker = yandexBroker)
 
     val libertyDatabase =
         LibertyDatabase(
@@ -167,7 +171,8 @@ class AppGraph(context: Context) {
 
     val streamSources = StreamSourceRegistry()
 
-    private val officialYandexStreams = OfficialStreamSource(yandexApi, TrackUrlSigner { yandexConfiguration.current.signSalt })
+    private val officialYandexStreams =
+        OfficialStreamSource(yandexApi, TrackUrlSigner { yandexConfiguration.current.signSalt }, yandexBroker)
 
     private val streamResolver =
         StreamResolver(

@@ -47,8 +47,7 @@ fun LoginScreen(onBack: () -> Unit) {
     val viewModel = viewModel { LoginViewModel(graph.session) { graph.deviceAuth } }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session by graph.session.state.collectAsStateWithLifecycle()
-    val configuration by graph.yandexConfiguration.state.collectAsStateWithLifecycle()
-    val isConfigured = configuration.device.isComplete
+    val isConfigured = graph.deviceAuth.isConfigured
     val code = state.deviceCode
     LaunchedEffect(session) { if (session is SessionState.SignedIn) onBack() }
     LaunchedEffect(isConfigured, session) {

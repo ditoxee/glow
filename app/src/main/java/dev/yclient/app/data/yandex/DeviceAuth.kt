@@ -34,14 +34,18 @@ class DeviceAuth(
     private val client: OkHttpClient,
     private val config: DeviceAuthConfig,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val broker: CYandexBroker? = null,
 ) {
-    /** Вход по коду доступен, если заданы client id и secret. */
-    val isConfigured: Boolean get() = config.isComplete
+    /** Вход доступен через личную конфигурацию или публичный сервер Glow. */
+    val isConfigured: Boolean get() = config.isComplete || broker != null
 
     /** Запрашивает код у Яндекса. */
     suspend fun requestCode(deviceName: String): DeviceCode {
-        val (status, response) =
+        val (status, response) = if (config.isComplete) {
             post(DEVICE_CODE_PATH, listOf("client_id" to config.clientId, "device_name" to "Glow ($deviceName)"))
+        } else {
+            requireNotNull(broker).requestCode()
+        }
         if (status >= HTTP_ERROR) throw oauthError(status, DEVICE_CODE_PATH, response)
         val deviceCode = response.string("device_code")
         val userCode = response.string("user_code")
@@ -81,8 +85,9 @@ class DeviceAuth(
         }
     }
 
-    private suspend fun pollToken(deviceCode: String): Pair<Int, JsonObject> =
-        post(
+    private suspend fun pollToken(deviceCode: String): Pair<Int, JsonObject> {
+        if (!config.isComplete) return requireNotNull(broker).pollToken(deviceCode)
+        return post(
             TOKEN_PATH,
             listOf(
                 "grant_type" to "device_code",
@@ -91,6 +96,7 @@ class DeviceAuth(
                 "client_secret" to config.clientSecret,
             ),
         )
+    }
 
     private suspend fun post(path: String, form: List<Pair<String, String>>): Pair<Int, JsonObject> =
         withContext(Dispatchers.IO) {

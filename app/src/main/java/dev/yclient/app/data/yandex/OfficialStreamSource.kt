@@ -7,6 +7,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 class OfficialStreamSource(
     private val api: YandexApi,
     private val signer: TrackUrlSigner,
+    private val broker: CYandexBroker? = null,
 ) : OfficialStreams {
     /**
      * Подписанная ссылка на MP3 трека.
@@ -18,11 +19,12 @@ class OfficialStreamSource(
         val id = trackId.substringBefore(':')
         require(id.isNotBlank()) { "trackId must not be blank" }
         val path = "/tracks/$id/download-info"
-        if (!signer.isConfigured) throw YandexStreamUnconfiguredException()
+        if (!signer.isConfigured && broker == null) throw YandexStreamUnconfiguredException()
         val variant =
             DownloadVariants.pickBest(DownloadVariants.parse(api.getResult(path)))
                 ?: throw YandexApiException("GET", path, null, "no mp3 variant")
         val infoUrl = variant.downloadInfoUrl.toHttpUrl().newBuilder().setQueryParameter("format", "json").build()
+        if (!signer.isConfigured) return requireNotNull(broker).signStream(infoUrl)
         val info =
             DownloadVariants.parseInfo(api.getExternalText(infoUrl, INFO_LABEL))
                 ?: throw YandexApiException("GET", INFO_LABEL, null, "no host, path or s")

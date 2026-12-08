@@ -50,8 +50,11 @@ class AndroidReleases(private val client: OkHttpClient, private val installed: S
     }
 
     companion object {
-        private const val RELEASES = "https://api.github.com/repos/ditoxee/flow/releases?per_page=20"
-        private const val DOWNLOAD = "https://github.com/ditoxee/flow/releases/download/"
+        private const val RELEASES = "https://api.github.com/repos/ditoxee/glow/releases?per_page=20"
+        private val DownloadOrigins = listOf(
+            "https://github.com/ditoxee/glow/releases/download/",
+            "https://github.com/ditoxee/flow/releases/download/",
+        )
         private const val APK_NAME = "Glow-Android.apk"
         private const val TAG_PREFIX = "android-v"
         private val VERSION = Regex("(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})")
@@ -68,12 +71,12 @@ class AndroidReleases(private val client: OkHttpClient, private val installed: S
                 if (!tag.startsWith(TAG_PREFIX)) return@mapNotNull null
                 val version = tag.removePrefix(TAG_PREFIX)
                 val number = versionNumber(version)?.takeIf { it > current } ?: return@mapNotNull null
-                val address = "$DOWNLOAD$tag/$APK_NAME"
-                val attached = entry["assets"].arrayOrEmpty.any { asset ->
+                val allowed = DownloadOrigins.map { origin -> "$origin$tag/$APK_NAME" }
+                val address = entry["assets"].arrayOrEmpty.firstNotNullOfOrNull { asset ->
                     val file = asset.objectOrEmpty
-                    file.string("name") == APK_NAME && file.string("browser_download_url") == address
-                }
-                if (attached) number to EAndroidUpdate.Available(version, address) else null
+                    file.string("browser_download_url").takeIf { it in allowed && file.string("name") == APK_NAME }
+                } ?: return@mapNotNull null
+                number to EAndroidUpdate.Available(version, address)
             }.maxByOrNull { it.first }?.second
         }
 
