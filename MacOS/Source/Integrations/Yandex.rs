@@ -120,6 +120,7 @@ pub struct SDeviceCode {
     code: String,
     deadline: Instant,
     interval: Duration,
+    broker: Option<Url>,
 }
 
 #[derive(Clone)]
@@ -470,6 +471,15 @@ impl CYandex {
             .ok_or_else(|| anyhow!("Яндекс не вернул доступный аудиопоток"))?;
         let mut url = https_url(best["downloadInfoUrl"].as_str().unwrap_or_default())
             .ok_or_else(|| anyhow!("Некорректный адрес аудиопотока"))?;
+        if self.c_Config.sign_salt.is_empty()
+            && let Some(broker) = public_oauth_broker()
+        {
+            let reply = self.broker_form(&broker, "/v1/stream", &[("url", url.as_str())])?;
+            return reply["url"]
+                .as_str()
+                .and_then(https_url)
+                .context("Не удалось получить ссылку на поток Яндекс Музыки");
+        }
         let mut query: Vec<_> = url
             .query_pairs()
             .into_owned()
@@ -531,19 +541,33 @@ impl CYandex {
         self.device_code_for("YClient (Mac)")
     }
 
+    /// Показывает, доступен ли вход без импорта нового файла.
+    pub fn can_start_device_login(&self) -> bool {
+        self.c_Config.is_device_login_configured() || public_oauth_broker().is_some()
+    }
+
     /// Запрашивает код входа, привязанный к имени приложения.
     pub fn device_code_for(&self, name: &str) -> Result<SDeviceCode> {
-        ensure!(
-            self.c_Config.is_device_login_configured(),
-            "Для входа по коду нужны настройки OAuth Яндекс Музыки"
-        );
-        let reply = self.oauth(
-            "/device/code",
-            &[
-                ("client_id", &self.c_Config.client_id),
-                ("device_name", name),
-            ],
-        )?;
+        let broker = if self.c_Config.is_device_login_configured() {
+            None
+        } else {
+            Some(
+                public_oauth_broker()
+                    .context("Для входа по коду нужны настройки OAuth Яндекс Музыки")?,
+            )
+        };
+        let reply = match &broker {
+            Some(broker) => {
+                self.broker_form(broker, "/v1/device/code", &[("device_name", name)])?
+            }
+            None => self.oauth(
+                "/device/code",
+                &[
+                    ("client_id", &self.c_Config.client_id),
+                    ("device_name", name),
+                ],
+            )?,
+        };
         let code = value_text(&reply["device_code"]);
         let user_code = value_text(&reply["user_code"]);
         ensure!(
@@ -569,6 +593,7 @@ impl CYandex {
             verification,
             deadline,
             interval,
+            broker,
         })
     }
 
@@ -583,15 +608,7 @@ impl CYandex {
             if is_cancelled() || Instant::now() >= code.deadline {
                 break;
             }
-            let reply = self.oauth(
-                "/token",
-                &[
-                    ("grant_type", "device_code"),
-                    ("code", &code.code),
-                    ("client_id", &self.c_Config.client_id),
-                    ("client_secret", &self.c_Config.client_secret),
-                ],
-            )?;
+            let reply = self.device_token_reply(code)?;
             if let Some(token) = reply["access_token"].as_str().and_then(normalize_token) {
                 return Ok(token);
             }
@@ -604,14 +621,42 @@ impl CYandex {
         bail!("Код устройства больше не действует")
     }
 
+    fn device_token_reply(&self, code: &SDeviceCode) -> Result<Value> {
+        if let Some(broker) = &code.broker {
+            return self.broker_form(broker, "/v1/device/token", &[("code", &code.code)]);
+        }
+        self.oauth(
+            "/token",
+            &[
+                ("grant_type", "device_code"),
+                ("code", &code.code),
+                ("client_id", &self.c_Config.client_id),
+                ("client_secret", &self.c_Config.client_secret),
+            ],
+        )
+    }
+
+    fn broker_form(&self, broker: &Url, path: &str, form: &[(&str, &str)]) -> Result<Value> {
+        self.post_oauth_form(&broker.join(path)?, form)
+            .context("Сервис Яндекс Музыки недоступен")
+    }
+
     fn oauth(&self, path: &str, form: &[(&str, &str)]) -> Result<Value> {
-        let url = endpoint(OAUTH, path, &[])?;
-        let request = self.c_Http.request("POST", &url, None)?;
+        self.post_oauth_form(&endpoint(OAUTH, path, &[])?, form)
+    }
+
+    fn post_oauth_form(&self, url: &Url, form: &[(&str, &str)]) -> Result<Value> {
+        let request = self.c_Http.request("POST", url, None)?;
         match request.send_form(form) {
             Ok(reply) | Err(ureq::Error::Status(400, reply)) => CHttpClient::json(reply),
             other => CHttpClient::json(CHttpClient::check(other)?),
         }
     }
+}
+
+fn public_oauth_broker() -> Option<Url> {
+    let url = https_url(option_env!("GLOW_YANDEX_OAUTH_URL")?)?;
+    (url.path() == "/" && url.query().is_none() && url.fragment().is_none()).then_some(url)
 }
 
 fn valid_number(value: &str) -> bool {

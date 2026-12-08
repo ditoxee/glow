@@ -15,3 +15,6 @@ captures/
 *.jks
 *.keystore
 *.p12
+
+.wrangler/
+.dev.vars*

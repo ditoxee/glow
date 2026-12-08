@@ -1,0 +1,11 @@
+{
+  "name": "glow-oauth",
+  "main": "Worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "CodeLimit", "namespace_id": "314701", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RequestLimit", "namespace_id": "314702", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

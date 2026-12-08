@@ -16,12 +16,7 @@ impl CGlow {
         if self.c_IsSigningIn {
             return;
         }
-        if !self
-            .c_Backend
-            .c_Yandex
-            .c_Config
-            .is_device_login_configured()
-        {
+        if !self.c_Backend.c_Yandex.can_start_device_login() {
             self.select_auth_config(tx, Self::request_device_code);
             return;
         }

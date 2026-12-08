@@ -44,12 +44,17 @@ jobs:
       RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       RUSTUP_TOOLCHAIN: '1.99.0'
       MACOSX_DEPLOYMENT_TARGET: '12.0'
+      GLOW_YANDEX_OAUTH_URL: ${{ vars.GLOW_YANDEX_OAUTH_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build Glow
         run: |
+          if [[ -n "$RELEASE_TAG" && "$GLOW_YANDEX_OAUTH_URL" != https://* ]]; then
+            echo "Configure GLOW_YANDEX_OAUTH_URL before publishing desktop builds."
+            exit 1
+          fi
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
           cargo build --release --locked --target "$TARGET"
       - name: Package and verify
